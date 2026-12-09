@@ -267,6 +267,7 @@ const spawnWrapper = (command, args = [], options = {}) => {
 const envObj = { ...process.env };
 
 contextBridge.exposeInMainWorld("electronAPI", {
+	displayVersion: ipcRenderer.sendSync("get-display-version"),
 	ipcRenderer: {
 		send: (channel, ...args) => ipcRenderer.send(channel, ...args),
 		on: (channel, listener) => {
@@ -339,6 +340,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	os: {
 		arch: () => os.arch(),
 		release: () => os.release(),
+		systemVersion: () => process.getSystemVersion(),
 		platform: () => os.platform(),
 		homedir: () => os.homedir(),
 		tmpdir: () => os.tmpdir(),

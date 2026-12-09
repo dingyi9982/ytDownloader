@@ -34,6 +34,16 @@ if (isTestEnv) {
 	app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 }
 
+let revision = require("./package.json").gitRevision;
+if (!app.isPackaged) {
+	try {
+		revision = require("./src/git-revision")(__dirname);
+	} catch {
+		// A development checkout without Git can still launch.
+	}
+}
+const displayVersion = revision ? `${app.getVersion()} (${revision})` : app.getVersion();
+
 const USER_DATA_PATH = app.getPath("userData");
 const CONFIG_FILE_PATH = path.join(USER_DATA_PATH, "ytdownloader.json");
 
@@ -350,8 +360,9 @@ function registerIpcHandlers() {
 		appState.secondaryWindow?.reload();
 	});
 
+	ipcMain.on("get-display-version", (event) => { event.returnValue = displayVersion; });
 	ipcMain.on("get-version", (event) => {
-		event.sender.send("version", app.getVersion());
+		event.sender.send("version", displayVersion);
 	});
 
 	ipcMain.on("show-file", async (_event, fullPath) => {

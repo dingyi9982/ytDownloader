@@ -78,17 +78,10 @@ export function getSystemDiagnostics() {
 	const os = window.electronAPI?.os;
 	const basePlat = typeof os?.platform === "function" ? os.platform() : (navigator?.platform || "unknown");
 	const arch = typeof os?.arch === "function" ? os.arch() : "";
-	const release = typeof os?.release === "function" ? os.release() : "";
-	const extra = [arch, release].filter(Boolean).join(", ");
-	const plat = extra ? `${basePlat} (${extra})` : basePlat;
-	let version = "4.0.2";
-	try {
-		const pkgPath = window.electronAPI?.path?.join(window.electronAPI.__dirname, "../package.json");
-		if (pkgPath && window.electronAPI?.readFileSync) {
-			const pkg = JSON.parse(window.electronAPI.readFileSync(pkgPath, "utf8"));
-			if (pkg.version) version = pkg.version;
-		}
-	} catch (_) {}
+	const release = os?.systemVersion?.() || os?.release?.();
+	const osName = { darwin: "macOS", win32: "Windows", linux: "Linux" }[basePlat] || basePlat;
+	const plat = release ? `${osName} ${release}${arch ? ` (${arch})` : ""}` : basePlat;
+	const version = window.electronAPI?.displayVersion || "unknown";
 
 	const ytDlpPath = window.AppBinaries?.ytDlpPath || window.app?.state?.ytDlpPath || "Not resolved";
 	const ffmpegPath = window.AppBinaries?.ffmpegPath || window.app?.state?.ffmpegPath || "Not resolved";
@@ -313,7 +306,13 @@ if (typeof window !== "undefined") {
 		});
 
 		document.getElementById("copyLogsBtn")?.addEventListener("click", async () => {
-			const text = formatLogsText(logBuffer);
+			const diag = getSystemDiagnostics();
+			const text = [
+				`ytDownloader v${diag.version}`,
+				`OS: ${diag.platform}`,
+				"",
+				formatLogsText(logBuffer),
+			].join("\n").trimEnd();
 			try {
 				if (window.electronAPI?.clipboard?.writeText) {
 					await window.electronAPI.clipboard.writeText(text);

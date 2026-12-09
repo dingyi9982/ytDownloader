@@ -65,6 +65,7 @@ interface FsPromises {
 }
 
 interface ElectronAPI {
+    displayVersion: string;
     shell: {
         openExternal(url: string): Promise<void>;
         openPath(path: string): Promise<string>;

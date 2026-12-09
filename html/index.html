@@ -1928,12 +1928,8 @@
     <script>
         // Populate about section info
         document.addEventListener("DOMContentLoaded", () => {
-            try {
-                const pkgPath = window.electronAPI.path.join(window.electronAPI.__dirname, "../package.json");
-                const pkg = JSON.parse(window.electronAPI.readFileSync(pkgPath, "utf8"));
-                const verEl = document.getElementById("version");
-                if (verEl && pkg.version) verEl.textContent = "v" + pkg.version;
-            } catch (_) {}
+            const verEl = document.getElementById("version");
+            if (verEl) verEl.textContent = "v" + window.electronAPI.displayVersion;
 
             const platEl = document.getElementById("about-platform");
             if (platEl && window.electronAPI.os) {
