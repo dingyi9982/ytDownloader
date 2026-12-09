@@ -2,6 +2,39 @@
  * Utility functions for YTDownloader renderer process
  */
 
+export function formatTrackSize(format, formats, duration, extractorKey) {
+	const positive = (value) => Number.isFinite(value) && value > 0;
+	const mb = (bytes) => `${(bytes / 1e6).toFixed(2)} MB`;
+	if (positive(format.filesize)) return mb(format.filesize);
+
+	let bytes = format.filesize_approx;
+	if (format.protocol?.startsWith("m3u8") && format.acodec === "none" && format.height && format.vcodec) {
+		// HLS bandwidth can describe peaks. Prefer a measured sibling video track.
+		const peer = formats.find((f) => positive(f.filesize) && f.acodec === "none" &&
+			f.vcodec === format.vcodec && f.height === format.height &&
+			["width", "fps", "dynamic_range"].every((key) =>
+				!format[key] || !f[key] || f[key] === format[key]));
+		if (peer) bytes = peer.filesize;
+	}
+	const audioOnly = format.vcodec === "none" && format.acodec !== "none";
+	let bitrate = audioOnly && positive(format.abr) ? format.abr : format.tbr;
+	if (audioOnly && !positive(bytes) && !positive(bitrate) &&
+		extractorKey?.toLowerCase() === "youtube" && format.protocol?.startsWith("m3u8")) {
+		// YouTube's low and standard HLS audio renditions correspond to AAC tracks 139 and 140.
+		const peerId = { "233": "139", "234": "140" }[format.format_id];
+		if (peerId) {
+			const peer = formats.find((f) => f.format_id === peerId && f.vcodec === "none" &&
+				(!format.language || !f.language || format.language === f.language));
+			bytes = peer?.filesize || peer?.filesize_approx;
+			bitrate = peer?.abr || (peerId === "139" ? 48 : 128);
+		}
+	}
+	if (!positive(bytes) && positive(duration) && positive(bitrate)) {
+		bytes = duration * bitrate * 125; // kb/s to bytes per second
+	}
+	return positive(bytes) ? `～${mb(bytes)}` : null;
+}
+
 /**
  * Shorthand helper for document.getElementById
  * @param {string} id
@@ -117,7 +150,7 @@ export async function findFfmpeg() {
 
 	// Priority 2: User-selected system ffmpeg
 	const ffmpegSource = localStorage.getItem("ffmpegSource") || "bundled";
-	if (ffmpegSource === "system") {
+	const findSystemDirectory = () => {
 		try {
 			let sysPath;
 			if (platform() === "win32") {
@@ -136,9 +169,14 @@ export async function findFfmpeg() {
 			}
 		} catch {
 			console.warn(
-				"System ffmpeg not found in PATH; falling back to bundled.",
+				"System ffmpeg not found in PATH.",
 			);
 		}
+		return "";
+	};
+	if (ffmpegSource === "system") {
+		const directory = findSystemDirectory();
+		if (directory) return directory;
 	}
 
 	// Priority 3: Bundled ffmpeg
@@ -181,7 +219,7 @@ export async function findFfmpeg() {
 		return fallbackDir;
 	}
 
-	return "";
+	return ffmpegSource === "system" ? "" : findSystemDirectory();
 }
 
 /**
@@ -331,6 +369,11 @@ export async function getJsRuntimePath() {
 	}
 
 	// Priority 4: Reuse Electron's own Node.js runtime (invoked with ELECTRON_RUN_AS_NODE=1)
+	if (platform() === "win32" && !windowsStore) {
+		const denoPath = join(__dirname, "..", "deno.exe");
+		if (existsSync(denoPath)) return `deno:${denoPath}`;
+	}
+
 	if (execPath && existsSync(execPath)) {
 		return `${exeName}:${execPath}`;
 	}

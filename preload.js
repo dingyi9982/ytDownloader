@@ -447,6 +447,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	windowsStore: process.windowsStore,
 	execPath: process.execPath,
 	__dirname: path.join(__dirname, "html"),
+	resourcesPath: process.resourcesPath,
 	webFrame: {
 		setZoomFactor: (factor) => webFrame.setZoomFactor(factor),
 		getZoomFactor: () => webFrame.getZoomFactor(),

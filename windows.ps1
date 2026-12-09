@@ -1,5 +1,10 @@
-curl.exe -fsSL "https://nodejs.org/dist/latest-v22.x/win-x64/node.exe" -o node.exe
-Invoke-WebRequest -Uri "https://github.com/aandrew-me/ffmpeg-builds/releases/download/v8/ffmpeg_win64.zip" -OutFile ffmpeg_win64.zip
-Expand-Archive -Path ffmpeg_win64.zip -DestinationPath .
-Remove-Item -Path ffmpeg_win64.zip
-Move-Item -Path .\ffmpeg_win64 -Destination .\ffmpeg
+param([string]$Arch = (node -p "process.arch"))
+
+$ErrorActionPreference = "Stop"
+node "$PSScriptRoot/scripts/prepare-windows.cjs" $Arch
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# Provide the same tools to a development launch from this PowerShell session.
+$toolsDir = Join-Path $PSScriptRoot ".win-tools/$Arch"
+$env:YTDOWNLOADER_YTDLP_PATH = Join-Path $toolsDir "yt-dlp.exe"
+$env:YTDOWNLOADER_FFMPEG_PATH = Join-Path $toolsDir "ffmpeg/bin/ffmpeg.exe"

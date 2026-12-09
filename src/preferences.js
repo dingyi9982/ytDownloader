@@ -1208,7 +1208,10 @@ function initDependenciesTab() {
 
 	const rawYtdlpSource = localStorage.getItem("ytdlpSource") || "bundled";
 	const currentYtdlpSource = rawYtdlpSource === "system" ? "system" : "bundled";
-	const currentYtdlpChannel = localStorage.getItem("ytdlpChannel") || (["nightly", "stable", "master"].includes(rawYtdlpSource) ? rawYtdlpSource : "nightly");
+	const hasWindowsBundle = platform() === "win32" && window.electronAPI.resourcesPath &&
+		fs.existsSync(join(window.electronAPI.resourcesPath, "bin", "yt-dlp.exe"));
+	const defaultChannel = hasWindowsBundle ? "stable" : "nightly";
+	const currentYtdlpChannel = localStorage.getItem("ytdlpChannel") || (["nightly", "stable", "master"].includes(rawYtdlpSource) ? rawYtdlpSource : defaultChannel);
 	const currentFfmpegSource = localStorage.getItem("ffmpegSource") || "bundled";
 
 	if (depYtdlpSource) {
@@ -1433,7 +1436,7 @@ function initDependenciesTab() {
 		const versionEl = getId("depYtdlpVersion");
 		if (versionEl) versionEl.textContent = `Installing (${channelVal})...`;
 
-		let targetPath = localStorage.getItem("ytdlp");
+		let targetPath = platform() === "win32" ? join(homedir(), ".ytDownloader", "ytdlp.exe") : localStorage.getItem("ytdlp");
 		if (!targetPath && homedir) {
 			const exeName = platform && platform() === "win32" ? "ytdlp.exe" : "ytdlp";
 			targetPath = join(homedir(), ".ytDownloader", exeName);

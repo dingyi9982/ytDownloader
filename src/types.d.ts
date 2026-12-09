@@ -108,6 +108,7 @@ interface ElectronAPI {
     isTest: boolean;
     windowsStore: boolean;
     execPath: string;
+    resourcesPath: string;
     __dirname: string;
     si: { graphics(): Promise<any> };
     crypto: {

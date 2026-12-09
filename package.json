@@ -42,6 +42,7 @@
 	},
 	"build": {
 		"productName": "YTDownloader",
+		"beforePack": "./scripts/prepare-tools.cjs",
 		"appId": "io.github.aandrew_me.ytdn",
 		"copyright": "Copyright © Andrew",
 		"artifactName": "${productName}.${ext}",
@@ -50,20 +51,20 @@
 			"main.js",
 			"preload.js",
 			"./html/**/*",
-			"./resources/**/*",
 			"./public/**/*",
 			"package.json",
 			"./assets/**/*",
 			"./src/*.js",
-			"./ffmpeg/**/*",
-			"!ffmpeg.patch",
+			"LICENSE",
 			"translations"
 		],
 		"electronLanguages": [
 			"en-US"
 		],
 		"mac": {
+			"files": ["ffmpeg/**/*"],
 			"category": "Utility",
+			"extraResources": [{ "from": ".mac-tools/yt-dlp", "to": "bin/yt-dlp" }],
 			"target": [
 				"zip",
 				"dmg"
@@ -94,6 +95,7 @@
 			"appimage": "1.0.3"
 		},
 		"linux": {
+			"files": ["ffmpeg/**/*"],
 			"target": [
 				"Appimage",
 				"snap",
@@ -102,6 +104,7 @@
 				"deb"
 			],
 			"category": "Utility",
+			"extraResources": [{ "from": ".mac-tools/yt-dlp", "to": "bin/yt-dlp" }],
 			"artifactName": "${productName}_Linux.${ext}"
 		},
 		"snapcraft": {
@@ -120,6 +123,11 @@
 		},
 		"win": {
 			"icon": "resources/icon.ico",
+			"files": ["deno.exe"],
+			"extraResources": [
+				{ "from": ".win-tools/${arch}/yt-dlp.exe", "to": "bin/yt-dlp.exe" },
+				{ "from": ".win-tools/${arch}/ffmpeg", "to": "app/ffmpeg", "filter": ["bin/**/*", "LICENSE.txt"] }
+			],
 			"target": [
 				"nsis",
 				"msi",

@@ -6,6 +6,7 @@ import {
 	timeToSeconds,
 	formatVideoCodec,
 	formatBitrate,
+	formatTrackSize,
 	formatHasAudio,
 	findFfmpeg,
 	ensureFfmpegLibsLoadable,
@@ -504,9 +505,10 @@ class YtDownloaderApp {
 			}
 		}
 
-		// PRIORITY 2: macOS homebrew
+		// Prefer the packaged binary on macOS; Homebrew remains available in development.
 		else if (isMacOS) {
 			const possiblePaths = [
+				...(window.electronAPI.resourcesPath ? [join(window.electronAPI.resourcesPath, "bin", "yt-dlp")] : []),
 				"/opt/homebrew/bin/yt-dlp", // Apple Silicon
 				"/usr/local/bin/yt-dlp", // Intel
 			];
@@ -555,7 +557,14 @@ class YtDownloaderApp {
 				}
 			}
 
-			// "nightly" (default), or "system" fallback: use the app-managed
+			// Packaged Windows installs work offline on first launch.
+			if (!executablePath && platform() === "win32" && window.electronAPI.resourcesPath &&
+				!localStorage.getItem("ytdlpChannel")) {
+				const bundled = join(window.electronAPI.resourcesPath, "bin", "yt-dlp.exe");
+				if (existsSync(bundled)) executablePath = bundled;
+			}
+
+			// Explicit channel selection or development fallback: use the app-managed
 			// binary. A stored path is reused; otherwise it is downloaded.
 			if (!executablePath) {
 				const storedPath = localStorage.getItem(
@@ -583,7 +592,9 @@ class YtDownloaderApp {
 		);
 
 		// Auto update
-		this._runBackgroundUpdate(executablePath, isMacOS);
+		if (!isMacOS || executablePath !== join(window.electronAPI.resourcesPath, "bin", "yt-dlp")) {
+			this._runBackgroundUpdate(executablePath, isMacOS);
+		}
 
 		return executablePath;
 	}
@@ -1785,7 +1796,6 @@ class YtDownloaderApp {
 			const args = [
 				"-j",
 				"--no-playlist",
-				"--no-warnings",
 
 				...(proxy ? ["--proxy", proxy] : []),
 
@@ -1823,7 +1833,11 @@ class YtDownloaderApp {
 			process.ytDlpProcess.stdout.on("data", (data) => {
 				stdout += data;
 			});
-			process.ytDlpProcess.stderr.on("data", (data) => (stderr += data));
+			process.ytDlpProcess.stderr.on("data", (data) => {
+				stderr += data;
+				const message = String(data).trimEnd();
+				if (message) console.warn(message);
+			});
 
 			process.on("close", () => {
 				window.removeEventListener("beforeunload", onBeforeUnload);
@@ -2472,8 +2486,8 @@ class YtDownloaderApp {
 
 			...(proxy ? ["--proxy", proxy] : []),
 
-			"--ffmpeg-location",
-			this.state.ffmpegPath,
+			"--abort-on-error",
+			...(this.state.ffmpegPath ? ["--ffmpeg-location", this.state.ffmpegPath] : []),
 
 			...(this.state.jsRuntimePath
 				? ["--no-js-runtimes", "--js-runtime", this.state.jsRuntimePath]
@@ -3283,22 +3297,8 @@ class YtDownloaderApp {
 		const audioOptions = [];
 
 		formats.forEach((format) => {
-			let sizeInMB = null;
-			let isApprox = false;
-
-			if (format.filesize) {
-				sizeInMB = format.filesize / 1000000;
-			} else if (format.filesize_approx) {
-				sizeInMB = format.filesize_approx / 1000000;
-				isApprox = true;
-			} else if (this.state.videoInfo.duration && format.tbr) {
-				sizeInMB = (this.state.videoInfo.duration * format.tbr) / 8192;
-				isApprox = true;
-			}
-
-			const displaySize = sizeInMB
-				? `${isApprox ? "~" : ""}${sizeInMB.toFixed(2)} MB`
-				: i18n.__("unknownSize");
+			const displaySize = formatTrackSize(format, formats, this.state.videoInfo.duration, this.state.videoInfo.extractor_key)
+				?? i18n.__("unknownSize");
 
 			if (format.video_ext !== "none" && format.vcodec !== "none") {
 				if (
@@ -4477,7 +4477,12 @@ class YtDownloaderApp {
 		promises
 			.stat(fullPath)
 			.then((stat) => {
-				const fileSize = stat.size || 0;
+				const fileSize = stat.size;
+				if (actionsEl) {
+					const sizeLabel = document.createElement("span");
+					sizeLabel.textContent = `${(fileSize / 1000000).toFixed(2)} MB`;
+					actionsEl.prepend(sizeLabel);
+				}
 				ipcRenderer
 					.invoke("add-to-history", {
 						title: itemTitle,
