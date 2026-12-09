@@ -8,7 +8,7 @@
 	"version": "4.2.1",
 	"main": "main.js",
 	"scripts": {
-		"start": "electron .",
+		"start": "electron --enable-logging=stderr --log-level=0 .",
 		"test": "playwright test",
 		"test:ffmpeg": "node tests/ffmpeg-integration.js",
 		"dist": "electron-builder",

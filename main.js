@@ -102,24 +102,30 @@ const appState = {
 	registeredHotkeyAccelerator: null,
 };
 
+let initialized = false;
 const gotTheLock = isTestEnv ? true : app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
 	app.quit();
 } else {
 	app.on("second-instance", () => {
-		if (appState.mainWindow && !isTestEnv) {
+		if (isTestEnv || appState.isQuitting) return;
+		if (!appState.mainWindow || appState.mainWindow.isDestroyed()) {
+			// initialize() owns the first window during startup.
+			if (initialized) createWindow();
+		} else {
 			if (appState.mainWindow.isMinimized())
 				appState.mainWindow.restore();
 			appState.mainWindow.show();
 			appState.mainWindow.focus();
-			if (app.dock) app.dock.show();
 		}
+		if (app.dock) app.dock.show();
 	});
 }
 
 app.whenReady().then(async () => {
 	await initialize();
+	initialized = true;
 
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) {
@@ -179,6 +185,10 @@ function createWindow() {
 			spellcheck: false,
 			backgroundThrottling: false,
 		},
+	});
+
+	appState.mainWindow.once("closed", () => {
+		appState.mainWindow = null;
 	});
 
 	appState.mainWindow.loadFile("html/index.html");
