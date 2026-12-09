@@ -10,7 +10,6 @@ const {
 	session,
 	globalShortcut,
 } = require("electron");
-const { autoUpdater } = require("electron-updater");
 const fs = require("fs").promises;
 const { existsSync, readFileSync, writeFileSync } = require("fs");
 const path = require("path");
@@ -25,9 +24,6 @@ if (process.platform === "darwin") {
 	const current = (process.env.PATH || "").split(":");
 	process.env.PATH = [...new Set([...macPaths, ...current])].filter(Boolean).join(":");
 }
-autoUpdater.autoDownload = false;
-autoUpdater.allowDowngrade = true;
-autoUpdater.autoInstallOnAppQuit = true;
 
 const isTestEnv = process.env.NODE_ENV === "test" || process.argv.includes("--is-test") || process.env.YTDOWNLOADER_TEST === "true";
 
@@ -95,9 +91,6 @@ const appState = {
 	loadedLanguage: {},
 	config: {},
 	downloadHistory: new DownloadHistory(),
-	autoUpdateEnabled: false,
-	isManualUpdateCheck: false,
-	updateChannel: "stable",
 	/** @type {string | null} Currently registered global hotkey accelerator */
 	registeredHotkeyAccelerator: null,
 };
@@ -154,7 +147,6 @@ async function initialize() {
 	await Promise.all([loadConfiguration(), loadTranslations()]);
 
 	registerIpcHandlers();
-	registerAutoUpdaterEvents();
 
 	createWindow();
 
@@ -351,68 +343,8 @@ function createTray() {
 	});
 }
 
-function configureAutoUpdaterChannel(channel = "stable") {
-	appState.updateChannel = channel;
-	if (channel === "beta") {
-		autoUpdater.allowPrerelease = true;
-		autoUpdater.channel = "beta";
-	} else {
-		autoUpdater.allowPrerelease = false;
-		autoUpdater.channel = "latest";
-	}
-}
-
 function registerIpcHandlers() {
 	ipcMain.handle("get-main-logs", () => mainLogs);
-	ipcMain.on("autoUpdate", (_event, status) => {
-		appState.autoUpdateEnabled = status;
-
-		if (status) {
-			triggerUpdateCheck(false);
-		}
-	});
-
-	ipcMain.on("set-update-channel", (_event, channel) => {
-		configureAutoUpdaterChannel(channel);
-	});
-
-	ipcMain.on("check-for-updates", async (_event, opts = {}) => {
-		if (opts.channel) {
-			configureAutoUpdaterChannel(opts.channel);
-		}
-		triggerUpdateCheck(Boolean(opts.isManual));
-	});
-
-	ipcMain.on("download-update", async () => {
-		if (!app.isPackaged) {
-			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-				appState.mainWindow.webContents.send("update-error", {
-					message: "In-app downloading is only supported in packaged installations (NSIS/AppImage).",
-					isManual: true,
-				});
-			}
-			return;
-		}
-
-		try {
-			await autoUpdater.downloadUpdate();
-		} catch (err) {
-			console.error("Download update failed:", err);
-			if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-				appState.mainWindow.webContents.send("update-error", {
-					message: err?.message || "Failed to download update",
-					isManual: true,
-				});
-			}
-		}
-	});
-
-	ipcMain.on("install-update", (_event, opts = {}) => {
-		const isSilent = opts.isSilent !== undefined ? opts.isSilent : true;
-		const isForceRunAfter = opts.isForceRunAfter !== undefined ? opts.isForceRunAfter : true;
-		autoUpdater.quitAndInstall(isSilent, isForceRunAfter);
-	});
-
 	ipcMain.on("reload", () => {
 		appState.mainWindow?.reload();
 		appState.secondaryWindow?.reload();
@@ -767,124 +699,6 @@ function registerIpcHandlers() {
 			}
 		},
 	);
-}
-
-function isZipBuild() {
-	if (!app.isPackaged || platform() !== "win32") return false;
-
-	const exeDir = path.dirname(app.getPath("exe"));
-
-	const uninstallerPath = path.join(exeDir, "Uninstall YTDownloader.exe");
-
-	return !existsSync(uninstallerPath);
-}
-
-function hasAppUpdateConfig() {
-	if (!app.isPackaged) return false;
-	const updateYmlPath = path.join(process.resourcesPath, "app-update.yml");
-	return existsSync(updateYmlPath);
-}
-
-function triggerUpdateCheck(isManual = false) {
-	appState.isManualUpdateCheck = isManual;
-	if (hasAppUpdateConfig()) {
-		autoUpdater.checkForUpdates().catch((err) => {
-			console.error("Auto-updater check failed:", err);
-			if (isManual && appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-				appState.mainWindow.webContents.send("update-error", {
-					message: err?.message || "Failed to check for updates",
-					isManual: true,
-				});
-			}
-		});
-	} else if (isManual) {
-		// For builds that don't support auto update check (ZIP/portable/dev), open the latest release link directly
-		const releaseUrl =
-			appState.updateChannel === "beta"
-				? "https://github.com/aandrew-me/ytDownloader/releases"
-				: "https://github.com/aandrew-me/ytDownloader/releases/latest";
-		shell.openExternal(releaseUrl);
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-not-available", {
-				version: app.getVersion(),
-				isManual: true,
-			});
-		}
-	}
-}
-
-function registerAutoUpdaterEvents() {
-	autoUpdater.on("checking-for-update", () => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("checking-for-update", {
-				isManual: appState.isManualUpdateCheck,
-			});
-		}
-	});
-
-	autoUpdater.on("update-available", (info) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		const payload = {
-			version: info.version,
-			releaseDate: info.releaseDate,
-			releaseNotes: info.releaseNotes || "",
-			isPrerelease: Boolean(
-				info.prerelease ||
-				(info.version && (info.version.includes("-beta") || info.version.includes("-alpha") || info.version.includes("-rc")))
-			),
-			isZipBuild: isZipBuild(),
-			isAppImage: Boolean(process.env.APPIMAGE),
-			platform: platform(),
-			arch: process.arch,
-			isManual: isManual,
-		};
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-available", payload);
-		}
-	});
-
-	autoUpdater.on("update-not-available", (info) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-not-available", {
-				version: app.getVersion(),
-				isManual: isManual,
-			});
-		}
-	});
-
-	autoUpdater.on("download-progress", (info) => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("download-progress", {
-				percent: info.percent || 0,
-				bytesPerSecond: info.bytesPerSecond || 0,
-				transferred: info.transferred || 0,
-				total: info.total || 0,
-			});
-		}
-	});
-
-	autoUpdater.on("update-downloaded", (info) => {
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-downloaded", {
-				version: info?.version || "",
-			});
-		}
-	});
-
-	autoUpdater.on("error", (error) => {
-		const isManual = appState.isManualUpdateCheck;
-		appState.isManualUpdateCheck = false;
-		console.error("Auto-update error:", error);
-		if (appState.mainWindow && !appState.mainWindow.isDestroyed()) {
-			appState.mainWindow.webContents.send("update-error", {
-				message: error?.message || "Auto-update error",
-				isManual: isManual,
-			});
-		}
-	});
 }
 
 /**

@@ -124,17 +124,7 @@ test.describe("Preferences Page Tests", () => {
 		const savedTray = await page.evaluate(() => localStorage.getItem("closeToTray"));
 		expect(savedTray).toBe("true");
 
-		await page.evaluate(() => {
-			const cb = document.getElementById("autoUpdateDisabled");
-			cb.checked = true;
-			cb.dispatchEvent(new Event("change", { bubbles: true }));
-		});
-		const savedAutoUpdate = await page.evaluate(() => localStorage.getItem("autoUpdate"));
-		expect(savedAutoUpdate).toBe("false");
-
-		await page.selectOption("#updateChannelSelect", "beta");
-		const savedChannel = await page.evaluate(() => localStorage.getItem("updateChannel"));
-		expect(savedChannel).toBe("beta");
+		await expect(page.locator("#autoUpdatesBox, #checkForUpdatesBtn")).toHaveCount(0);
 
 		await page.selectOption("#zoomLevelSelect", "0.8");
 		const savedZoom = await page.evaluate(() => localStorage.getItem("zoomLevel"));
